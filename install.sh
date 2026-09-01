@@ -62,6 +62,34 @@ done
 
 # ------------------------------------------------------------- outillage ----
 
+# Git Bash sur Windows rapporte MINGW64_NT / MSYS_NT. Les scripts bash y tournent, mais
+# l'installeur natif de Claude Code y est un script PowerShell, pas ce shell-ci.
+is_windows() {
+  case "$(uname -s 2>/dev/null || echo inconnu)" in
+    MINGW*|MSYS*|CYGWIN*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Le nom de l'interpréteur Python n'est pas portable : python3 sur macOS et Linux,
+# python ou le lanceur `py` sur Windows.
+find_python() {
+  local candidate
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1 &&
+       "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)' \
+         >/dev/null 2>&1; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  if command -v py >/dev/null 2>&1; then
+    printf 'py -3'
+    return 0
+  fi
+  return 1
+}
+
 # Sauvegarde un fichier existant avant de le remplacer. Le répertoire de
 # sauvegarde n'est créé que si quelque chose doit vraiment y être copié.
 backup_file() {
@@ -105,6 +133,10 @@ if command -v claude >/dev/null 2>&1; then
   ok "déjà installé : $(claude --version 2>/dev/null || echo 'version inconnue')"
 elif [ "$INSTALL_CLI" -eq 0 ]; then
   warn "absent du PATH, et --no-cli demandé : installation ignorée"
+elif is_windows; then
+  warn "sous Windows, l'installeur est un script PowerShell : lance-le depuis PowerShell,"
+  warn "puis relance ce script avec --no-cli."
+  info "  irm https://claude.ai/install.ps1 | iex"
 elif [ "$DRY_RUN" -eq 1 ]; then
   dry "curl -fsSL https://claude.ai/install.sh | bash"
 else
@@ -142,9 +174,10 @@ done
 step "Réglages (settings.json)"
 
 SETTINGS="$DEST/settings.json"
+PYTHON="$(find_python || true)"
 
-if ! command -v python3 >/dev/null 2>&1; then
-  warn "python3 introuvable : fusion impossible."
+if [ -z "$PYTHON" ]; then
+  warn "aucun Python 3.7+ trouvé : fusion impossible."
   if [ "$DRY_RUN" -eq 0 ]; then
     cp "$SRC/settings.json" "$SETTINGS.kit-new"
     warn "réglages proposés déposés dans $SETTINGS.kit-new — fusionne-les à la main."
@@ -161,7 +194,8 @@ else
   MERGED="$(mktemp)"
   trap 'rm -f "$MERGED"' EXIT
   # stderr de merge-json.py liste les réglages existants qui ont été conservés.
-  if python3 "$SCRIPT_DIR/lib/merge-json.py" "$SETTINGS" "$SRC/settings.json" >"$MERGED"; then
+  # $PYTHON n'est pas quoté : il peut valoir « py -3 », deux mots.
+  if $PYTHON "$SCRIPT_DIR/lib/merge-json.py" "$SETTINGS" "$SRC/settings.json" >"$MERGED"; then
     if cmp -s "$MERGED" "$SETTINGS"; then
       info "settings.json ${DIM}(déjà à jour)${RESET}"
     else

@@ -83,14 +83,39 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/guard-bash.py\" 2>/dev/null || true",
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/guard-bash.sh\" 2>/dev/null || true",
             "timeout": 10,
             "statusMessage": "Vérification de la commande"
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/sync-state.sh\" sync 2>/dev/null || true",
+            "timeout": 45,
+            "statusMessage": "Synchronisation de la mémoire"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/sync-state.sh\" sync 2>/dev/null || true",
+            "timeout": 45,
+            "async": true
+          }
+        ]
+      }
     ]
   },
+  "autoUploadSessions": true,
   "cleanupPeriodDays": 90,
   "autoUpdatesChannel": "latest",
   "todoFeatureEnabled": true,

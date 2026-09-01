@@ -20,9 +20,9 @@ pas de liste à tenir à jour ailleurs.
 
 | But | Commande |
 | --- | --- |
-| Tests | `python3 tests/test_guard_bash.py` |
+| Tests | `python3 tests/test_guard_bash.py` et `./tests/test_sync_state.sh` |
 | Essai à blanc | `./install.sh --dry-run --no-cli --prefix /tmp/essai` |
-| Syntaxe du shell | `bash -n install.sh` |
+| Syntaxe du shell | `bash -n install.sh home/hooks/sync-state.sh` |
 
 ## Avant de proposer un changement
 
@@ -48,3 +48,11 @@ pas de liste à tenir à jour ailleurs.
   imposer une nouvelle valeur, il faut la documenter, pas inverser la règle de fusion.
 - `settings.json` invalide = tous les réglages de ce fichier sont ignorés en silence par
   Claude Code. D'où la fusion en fichier temporaire, validée avant d'être copiée.
+- **Le kit tourne sur macOS, Linux et Windows (Git Bash).** Donc : pas de `python3` en
+  dur (le nom varie — `python`, `py -3`), pas de chemin absolu de type `/usr/bin`, et
+  `uname -s` pour détecter Windows (`MINGW*`, `MSYS*`).
+- `sync-state.sh` ne doit **jamais** faire échouer une session : il est branché sur
+  `SessionStart` et `Stop`. Toute erreur devient un avertissement, la sortie est
+  toujours 0, et une machine non configurée est un no-op silencieux.
+- Une passe de synchro va dans les deux sens (local → dépôt, fusion, dépôt → local).
+  Séparer le `pull` du `push` ferait perdre le travail local non poussé.
