@@ -61,6 +61,18 @@ check "sync sans init : sortie 0" "$?" "0"
 check "sync sans init : rien de créé" "$([ -d "$A/state-sync" ] && echo créé || echo rien)" "rien"
 
 echo
+echo "--- machine neuve : projects/ n'existe pas encore ---"
+mkdir -p "$TMP/neuve"
+rm -rf "$TMP/neuve/projects"
+CLAUDE_CONFIG_DIR="$TMP/neuve" CLAUDE_KIT_STATE_REPO="$TMP/neuve/state-sync" \
+  bash "$SCRIPT" init "$REMOTE" >/dev/null 2>&1
+err="$(CLAUDE_CONFIG_DIR="$TMP/neuve" CLAUDE_KIT_STATE_REPO="$TMP/neuve/state-sync" \
+  bash "$SCRIPT" sync 2>&1 >/dev/null)"
+check "sync sans projects/ : sortie 0" "$?" "0"
+check "sync sans projects/ : aucune erreur du shell" \
+  "$(printf '%s' "$err" | grep -ci 'integer\|unary\|expression')" "0"
+
+echo
 echo "--- machine A : init puis premier envoi ---"
 run_on mac init "$REMOTE"
 run_on mac sync

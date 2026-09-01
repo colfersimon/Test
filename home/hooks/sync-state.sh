@@ -58,7 +58,9 @@ cmd_init() {
     # Dépôt distant vide : clone impossible, on initialise localement.
     log "clone impossible (dépôt vide ?) — initialisation locale"
     mkdir -p "$STATE_REPO"
-    git_repo init --quiet || return 1
+    # -b main explicitement : sans ça le nom dépend de init.defaultBranch, et deux
+    # machines configurées différemment se retrouveraient sur des branches distinctes.
+    git_repo init --quiet -b main || return 1
     git_repo remote add origin "$url" || return 1
   fi
 
@@ -78,7 +80,9 @@ cmd_init() {
 # Copie les répertoires memory/ d'un arbre projects/ vers un autre.
 copy_memory() {
   local from="$1" to="$2" count=0
-  [ -d "$from" ] || return 0
+  # Toujours imprimer un nombre : l'appelant compare le résultat comme un entier, et
+  # sur une machine neuve `projects/` n'existe pas encore.
+  if [ ! -d "$from" ]; then printf '0'; return 0; fi
 
   local dir project
   for dir in "$from"/*/memory; do
@@ -97,8 +101,7 @@ copy_memory() {
 # Transcripts : opt-in, et bornés en taille pour ne pas faire enfler le dépôt.
 copy_transcripts() {
   local from="$1" to="$2" count=0
-  [ "$SYNC_TRANSCRIPTS" = "1" ] || return 0
-  [ -d "$from" ] || return 0
+  if [ "$SYNC_TRANSCRIPTS" != "1" ] || [ ! -d "$from" ]; then printf '0'; return 0; fi
 
   local file project size_kb
   for file in "$from"/*/*.jsonl; do
