@@ -64,8 +64,9 @@ mémoire réellement chargée.
 ├── hooks/
 │   ├── guard-bash.py      refuse quelques commandes catastrophiques
 │   ├── guard-bash.sh      trouve l'interpréteur Python (python3 / python / py)
-│   └── sync-state.sh      fait converger la mémoire entre machines
-└── settings.json          permissions pré-approuvées + branchement des hooks + branchement du hook
+│   ├── sync-state.sh      fait converger la mémoire entre machines
+│   └── memory-link.py     lie un projet à la synchro (appelé par sync-state.sh)
+└── settings.json          permissions pré-approuvées + branchement des hooks
 ```
 
 ### `CLAUDE.md` et `rules/`
@@ -125,22 +126,49 @@ Ce qui suit une machine à l'autre, et par quel mécanisme :
 
 C'est ce que Claude retient de lui-même au fil des sessions : tes préférences, les
 corrections que tu lui donnes, le contexte d'un projet qu'il ne peut pas déduire du code.
-Elle vit dans `~/.claude/projects/<projet>/memory/` et elle est **machine-locale par
-conception** — rien dans Claude Code ne la partage. D'où ce script.
+Elle est **machine-locale par conception** — rien dans Claude Code ne la partage. D'où
+ce script.
 
-Configure-le sur chaque machine, avec un dépôt **privé** (il contient tes notes de
-travail) :
+**Pourquoi il faut lier chaque projet.** Claude Code range la mémoire d'un projet dans
+un dossier nommé d'après son chemin absolu : le même projet devient `-Users-toi-poker`
+sur le Mac et `C--Users-toi-poker` sous Windows. Deux dossiers différents, que rien ne
+rapproche. `link` donne au projet un **nom stable**, le même sur toutes les machines,
+et règle son `autoMemoryDirectory` pour que Claude écrive directement dans le dépôt
+synchronisé. Il n'y a plus rien à copier.
+
+Une fois par machine, avec un dépôt **privé** (il contient tes notes de travail) :
 
 ```bash
-~/.claude/hooks/sync-state.sh init git@github.com:<toi>/claude-memory.git
+~/.claude/hooks/sync-state.sh init https://github.com/<toi>/claude-memory.git
 ```
 
-Ensuite c'est automatique : le hook `SessionStart` synchronise au démarrage, le hook
-`Stop` renvoie à la fin. Rien à lancer à la main.
+Puis une fois par projet et par machine, **avec le même nom partout** :
 
-Une passe fait, dans cet ordre : local → dépôt, commit, fusion avec le distant,
-dépôt → local, push. Les deux sens dans la même opération, sinon un `pull` écraserait un
-travail local pas encore poussé.
+```bash
+~/.claude/hooks/sync-state.sh link poker          ~/chemin/vers/poker
+~/.claude/hooks/sync-state.sh link bosse          ~/chemin/vers/bosse
+~/.claude/hooks/sync-state.sh link grand-chantier ~/chemin/vers/grand-chantier
+```
+
+Sans chemin, `link` prend le dossier courant. Le nom est normalisé (« Grand Chantier »
+devient `grand-chantier`), donc une majuscule ou une espace de différence d'une
+machine à l'autre ne casse rien. Le chemin, lui, peut différer librement : c'est tout
+l'intérêt.
+
+`link` fait trois choses :
+
+1. écrit `autoMemoryDirectory` dans `<projet>/.claude/settings.local.json`. Si ce
+   réglage pointe déjà ailleurs, il s'arrête sans rien toucher ;
+2. à la première liaison, verse la mémoire que ce projet avait déjà sur cette machine
+   dans le dossier synchronisé. Les index `MEMORY.md` sont fusionnés ligne à ligne. Un
+   autre fichier en conflit garde la version déjà synchronisée, et la tienne part dans
+   `~/.claude/kit-backups/` : rien n'est perdu. Relancer `link` ensuite ne reverse
+   rien, sinon les souvenirs supprimés depuis reviendraient ;
+3. ajoute `settings.local.json` à `.git/info/exclude`, l'exclusion locale de git, pour
+   qu'il ne soit jamais commité dans ton projet — sans toucher à son `.gitignore`.
+
+Ensuite c'est automatique : le hook `SessionStart` synchronise au démarrage, le hook
+`Stop` renvoie à la fin.
 
 **Conflits.** Le `.gitattributes` posé par `init` déclare `*.md merge=union` : quand deux
 machines ont modifié le même fichier, les deux versions sont conservées. Ça duplique
@@ -148,28 +176,27 @@ parfois une ligne, ça ne perd jamais rien — et Claude nettoie son index à la
 suivante.
 
 **Hors ligne.** Un distant injoignable n'interrompt rien : le travail local est commité
-et part à la synchro suivante. Le script sort toujours en 0 ; il ne peut pas casser une
+et part à la synchro suivante. `sync` sort toujours en 0 ; il ne peut pas casser une
 session.
 
-Vérifier l'état à tout moment :
-
 ```bash
-~/.claude/hooks/sync-state.sh status
+~/.claude/hooks/sync-state.sh status              # dépôt, projets liés, en attente
+~/.claude/hooks/sync-state.sh unlink <chemin>     # arrête de synchroniser un projet
 ```
+
+`unlink` retire le réglage ; la mémoire reste dans le dépôt, et Claude repart de son
+dossier local habituel.
 
 ### Les transcripts de conversation
 
-**Exclus par défaut.** Ce sont tes sessions en texte intégral : volumineuses, et elles
-contiennent tout ce que tu as tapé. Pour les inclure malgré tout :
+Ils ne voyagent pas, et ce n'est pas un réglage à activer : un transcript enregistre le
+chemin absolu du projet sur la machine où la session a eu lieu. Une session ouverte sur
+le Mac ne peut donc pas être reprise avec `claude --resume` sous Windows, où ce chemin
+n'existe pas.
 
-```bash
-export CLAUDE_KIT_SYNC_TRANSCRIPTS=1        # dans ton .zshrc / .bashrc
-export CLAUDE_KIT_MAX_TRANSCRIPT_KB=2048    # plafond par fichier, 2 Mo par défaut
-```
-
-À savoir avant de l'activer : un transcript rapatrié sur l'autre machine y devient
-reprenable avec `claude --resume`. C'est le seul moyen d'y arriver — les sessions
-remontées par `autoUploadSessions` sont **consultables mais pas reprenables**.
+Ce qui voyage, c'est ce que Claude **a appris** pendant ces sessions — la mémoire
+ci-dessus. Pour **relire** une conversation depuis l'autre machine, il y a
+`autoUploadSessions`, juste en dessous.
 
 ### `autoUploadSessions`
 
@@ -250,10 +277,17 @@ cp -r ~/.claude/kit-backups/<horodatage>/. ~/.claude/
 Retirer le kit sans désinstaller Claude Code :
 
 ```bash
-rm -f  ~/.claude/CLAUDE.md ~/.claude/hooks/guard-bash.py
-rm -f  ~/.claude/rules/git.md ~/.claude/rules/style.md
+# d'abord, dans chaque projet lié :
+~/.claude/hooks/sync-state.sh unlink <chemin-du-projet>
+
+rm -f  ~/.claude/CLAUDE.md ~/.claude/rules/git.md ~/.claude/rules/style.md
+rm -f  ~/.claude/hooks/guard-bash.py ~/.claude/hooks/guard-bash.sh
+rm -f  ~/.claude/hooks/sync-state.sh ~/.claude/hooks/memory-link.py
 # puis retirer le bloc "hooks" de ~/.claude/settings.json
 ```
+
+Le clone `~/.claude/state-sync/` contient ta mémoire synchronisée : ne le supprime
+qu'après avoir délié tes projets, et s'il est bien poussé sur le dépôt privé.
 
 Les alias éventuellement ajoutés au shell sont dans un bloc délimité par
 `# >>> claude-kit >>>` dans le `.zshrc`.
@@ -266,9 +300,15 @@ python3 tests/test_guard_bash.py     # 26 cas sur le garde-fou
 ./install.sh --dry-run --no-cli --prefix /tmp/essai
 ```
 
-Le test de synchro monte un vrai dépôt git et deux `CLAUDE_CONFIG_DIR` distincts, puis
-vérifie les deux sens de propagation, la fusion de deux écritures concurrentes sur le
-même fichier, et le comportement quand le distant est injoignable.
+Le test de synchro monte un vrai dépôt git et deux machines simulées, chacune avec son
+propre `HOME` — et le **même projet rangé à deux chemins différents**, ce qui distingue
+un Mac d'un PC. Il vérifie qu'une écriture d'un côté arrive de l'autre, la reprise de la
+mémoire existante, la fusion de deux écritures concurrentes, la normalisation des noms,
+le refus d'écraser un réglage posé ailleurs, et le comportement hors ligne.
+
+Le `HOME` vierge de chaque machine simulée n'a pas d'identité git globale, comme un Git
+for Windows tout juste installé. C'est voulu : c'est ainsi que le test a attrapé un bug
+où toute fusion échouait sur une telle machine.
 
 ## Limites
 
@@ -281,7 +321,14 @@ même fichier, et le comportement quand le distant est injoignable.
   `settings.json.kit-new`.
 - Sur Windows **sans** Git for Windows, les hooks sont exécutés par PowerShell et les
   scripts `.sh` de ce kit ne se lancent pas. C'est la raison de la recommandation.
-- La synchro de mémoire porte sur `~/.claude/projects/*/memory/`. Elle ne transporte ni
-  les plugins installés localement, ni les credentials, ni l'historique du shell.
+- La synchro de mémoire ne porte que sur les projets **liés** avec `link`. Elle ne
+  transporte ni les transcripts, ni les plugins installés localement, ni les
+  credentials, ni l'historique du shell.
+- `autoMemoryDirectory` posé au niveau d'un projet n'est honoré que si tu as accordé ta
+  confiance au dossier (la question posée à la première ouverture), et il est ignoré si
+  tu as activé `permissions.blockReadsOutsideWorkingDirectories`.
+- La conversion de chemins propre à Windows (`cygpath`) n'est pas testée ici : la suite
+  tourne sous Linux. Le premier `link` sous Windows est à surveiller — `status` dit ce
+  qui est lié.
 - `~/.claude/` contient aussi des données gérées par Claude Code. Le script ne touche
   qu'aux chemins listés plus haut.

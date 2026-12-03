@@ -51,8 +51,19 @@ pas de liste à tenir à jour ailleurs.
 - **Le kit tourne sur macOS, Linux et Windows (Git Bash).** Donc : pas de `python3` en
   dur (le nom varie — `python`, `py -3`), pas de chemin absolu de type `/usr/bin`, et
   `uname -s` pour détecter Windows (`MINGW*`, `MSYS*`).
-- `sync-state.sh` ne doit **jamais** faire échouer une session : il est branché sur
-  `SessionStart` et `Stop`. Toute erreur devient un avertissement, la sortie est
-  toujours 0, et une machine non configurée est un no-op silencieux.
-- Une passe de synchro va dans les deux sens (local → dépôt, fusion, dépôt → local).
-  Séparer le `pull` du `push` ferait perdre le travail local non poussé.
+- `sync-state.sh sync` ne doit **jamais** faire échouer une session : il est branché sur
+  `SessionStart` et `Stop`. Toute erreur y devient un avertissement, la sortie est
+  toujours 0, et une machine non configurée est un no-op silencieux. Les autres
+  commandes (`init`, `link`, `unlink`) sont lancées à la main : elles, au contraire,
+  doivent échouer bruyamment.
+- **Le dossier mémoire d'un projet porte son chemin absolu** (`/Users/x/poker` →
+  `-Users-x-poker`). Le même projet a donc un nom différent sur chaque machine, et
+  copier ces dossiers ne fait rien converger. C'est pour ça que `link` pose
+  `autoMemoryDirectory` vers un nom stable dans le dépôt : ne pas revenir à une
+  synchro par copie.
+- Toute opération git de la synchro qui crée un commit — `commit` **et** `merge` —
+  passe `IDENTITY`. Une machine sans `git config --global user.name` (un Git for
+  Windows neuf) échouerait sinon à chaque fusion. Le test l'attrape parce que chaque
+  machine simulée a un `HOME` vierge : ne pas le remplacer par le vrai `HOME`.
+- Le Python natif de Windows ne lit pas les chemins Git Bash (`/c/Users/…`) : tout
+  chemin passé à `memory-link.py` passe par `native()`.
