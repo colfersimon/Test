@@ -1,0 +1,32 @@
+{
+  "_comment": "Gabarit de .claude/settings.json — réglages PARTAGÉS avec l'équipe, versionnés. Remplace les commandes par celles du projet, retire ce bloc _comment, et mets tes réglages personnels dans .claude/settings.local.json (gitignoré).",
+
+  "permissions": {
+    "allow": [
+      "Bash(npm run test:*)",
+      "Bash(npm run lint)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run build)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  },
+
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_response.filePath // .tool_input.file_path' | { read -r f; npx prettier --write --ignore-unknown \"$f\"; } 2>/dev/null || true",
+            "timeout": 30,
+            "statusMessage": "Formatage"
+          }
+        ]
+      }
+    ]
+  }
+}

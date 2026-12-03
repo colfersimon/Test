@@ -1,0 +1,11 @@
+# Réglages personnels, non partagés
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Sauvegardes laissées par install.sh
+kit-backups/
+*.claude-kit.bak
+*.kit-new
+
+# Système
+.DS_Store

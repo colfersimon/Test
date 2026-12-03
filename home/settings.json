@@ -1,0 +1,123 @@
+{
+  "permissions": {
+    "defaultMode": "default",
+    "allow": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(pwd)",
+      "Bash(ls *)",
+      "Bash(cd *)",
+      "Bash(which *)",
+      "Bash(file *)",
+      "Bash(wc *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(rg *)",
+      "Bash(fd *)",
+      "Bash(jq *)",
+      "Bash(tree *)",
+      "Bash(date)",
+      "Bash(env)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch *)",
+      "Bash(git remote *)",
+      "Bash(git stash list *)",
+      "Bash(git blame *)",
+      "Bash(git fetch *)",
+      "Bash(git add *)",
+      "Bash(git restore *)",
+      "Bash(git switch *)",
+      "Bash(git checkout *)",
+      "Bash(npm run *)",
+      "Bash(npm test *)",
+      "Bash(npm ci *)",
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(npx eslint *)",
+      "Bash(npx prettier *)",
+      "Bash(npx vitest *)",
+      "Bash(pnpm *)",
+      "Bash(yarn *)",
+      "Bash(bun *)",
+      "Bash(pytest *)",
+      "Bash(python3 -m pytest *)",
+      "Bash(python3 -m ruff *)",
+      "Bash(ruff *)",
+      "Bash(mypy *)",
+      "Bash(uv run *)",
+      "Bash(uv sync *)",
+      "Bash(poetry run *)",
+      "Bash(go build *)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(gofmt *)",
+      "Bash(cargo build *)",
+      "Bash(cargo test *)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo fmt *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/id_rsa)",
+      "Read(**/id_ed25519)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/credentials)",
+      "Read(~/.config/gcloud/**)",
+      "Bash(sudo *)",
+      "Bash(shutdown *)",
+      "Bash(diskutil *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/guard-bash.sh\" 2>/dev/null || true",
+            "timeout": 10,
+            "statusMessage": "Vérification de la commande"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/sync-state.sh\" sync 2>/dev/null || true",
+            "timeout": 45,
+            "statusMessage": "Synchronisation de la mémoire"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/sync-state.sh\" sync 2>/dev/null || true",
+            "timeout": 45,
+            "async": true
+          }
+        ]
+      }
+    ]
+  },
+  "autoUploadSessions": true,
+  "cleanupPeriodDays": 90,
+  "autoUpdatesChannel": "latest",
+  "todoFeatureEnabled": true,
+  "fileCheckpointingEnabled": true
+}
